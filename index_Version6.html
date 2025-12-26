@@ -388,7 +388,7 @@ function renderProducts(){
           <select onchange="products[${i}].category=this.value;storeProducts()" class="category-select">
             <option value="ushqim" ${p.category==='ushqim'?'selected':''}>Ushqim</option>
             <option value="pije" ${p.category==='pije'?'selected':''}>Pije</option>
-            <option value="higjienike" ${p.category==='higjienike'?'selected':''}>Higjienike</option>
+            <option value="higjienike" ${p.category==='higjienike'?'selected':''}>Higjenike</option>
           </select>
         </td>
         <td><input type="date" value="${p.expiry||''}" onchange="products[${i}].expiry=this.value;storeProducts()"></td>
@@ -744,24 +744,50 @@ function saveExchangeRate(){
   recalc();
 }
 
+/* ========= MODIFIED closeDay (ALWAYS CLOSE) ========= */
+/* This version forces a day closure regardless of input values or checks.
+   It will:
+   - Coerce cashReal fields to numbers (missing or invalid -> 0)
+   - Save the closure record into localStorage dayClosures
+   - Reset daily (ALL) to 0 and eurInRegister (EUR) to 0 so next day starts fresh
+   - Update UI and show summary
+*/
 function closeDay(){
-  const sysAll = daily;
-  const sysEur = eurInRegister;
-  const realAll = +cashRealALLEl.value || 0;
-  const realEur = +cashRealEUREl.value || 0;
+  // Ensure we always proceed, even if inputs are empty or invalid
+  const sysAll = Number(localStorage.getItem('daily')) || 0;
+  const sysEur = Number(localStorage.getItem('eurInRegister')) || 0;
 
+  // Coerce provided real cash values; if not provided or invalid, treat as 0
+  let realAll = Number(cashRealALLEl.value);
+  if(!isFinite(realAll)) realAll = 0;
+  let realEur = Number(cashRealEUREl.value);
+  if(!isFinite(realEur)) realEur = 0;
+
+  // Compute differences
   const diffAll = realAll - sysAll;
   const diffEur = realEur - sysEur;
 
+  // Persist closure (always append)
   const closures = safeParse(localStorage.getItem('dayClosures'), []);
   const closure = { timestamp:new Date().toISOString(), systemAll:sysAll, systemEur:sysEur, cashAll:realAll, cashEur:realEur, diffAll, diffEur };
-  closures.push(closure); localStorage.setItem('dayClosures', JSON.stringify(closures));
+  closures.push(closure);
+  localStorage.setItem('dayClosures', JSON.stringify(closures));
 
-  daily = 0; localStorage.setItem('daily', 0);
-  // keep eurInRegister as is (or reset if you want)
-  cashRealALLEl.value=''; cashRealEUREl.value=''; updateDaily();
+  // Reset daily counters to ensure next day starts fresh
+  daily = 0;
+  localStorage.setItem('daily', 0);
 
-  // build summary
+  // Reset EUR register as well to avoid blocking future closures; keep tracking optional,
+  // but user requested to remove blockers, so we reset eurInRegister.
+  eurInRegister = 0;
+  localStorage.setItem('eurInRegister', 0);
+
+  // Clear input fields in the UI
+  cashRealALLEl.value = '';
+  cashRealEUREl.value = '';
+  updateDaily();
+
+  // Build and show summary (always)
   const html = `<div class="success">Mbyllje dite u krye</div>
     <div><b>Shuma në sistem (ALL):</b> ${closure.systemAll} ALL</div>
     <div><b>Shuma në sistem (EUR):</b> ${closure.systemEur} EUR</div>
@@ -770,7 +796,8 @@ function closeDay(){
     <div><b>Diferenca (ALL):</b> ${closure.diffAll} ALL</div>
     <div><b>Diferenca (EUR):</b> ${closure.diffEur} EUR</div>
     <div class="small">Kursi i përdorur: 1 EUR = ${exchangeRate} ALL</div>`;
-  txnTitleEl.textContent = 'Mbyllje dite + Raport'; showTxn(html);
+  txnTitleEl.textContent = 'Mbyllje dite + Raport';
+  showTxn(html);
 }
 
 /* ========= AGGREGATION & REORDER (local) ========= */
